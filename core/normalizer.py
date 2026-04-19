@@ -107,6 +107,15 @@ SAMSUNG_FILE_MAP = {
     "calories": ("calories_burned", "calorie", "kcal"),
     "spo2": ("spo2", "spo2", "%"),
     "oxygen_saturation": ("spo2", "spo2", "%"),
+    "exercise": ("exercise_hr", "heart_rate", "bpm"),
+}
+
+# Sleep stage column mapping: Samsung column name fragment → metric_type suffix
+SLEEP_STAGE_MAP = {
+    "rem": "sleep_rem_pct",
+    "deep": "sleep_deep_pct",
+    "light": "sleep_light_pct",
+    "awake": "sleep_awake_pct",
 }
 
 
@@ -159,7 +168,7 @@ def parse_samsung_csv(file_obj, filename: str = "") -> list[dict]:
         raise ValueError(
             f"Could not detect Samsung Health data type from filename '{filename}' "
             f"or columns {list(df.columns)}. "
-            "Supported types: heart_rate, sleep, step_count, stress, calories, spo2."
+            "Supported types: heart_rate, sleep, step_count, stress, calories, spo2, exercise."
         )
 
     metric_type, value_col_hint, unit = detected
@@ -209,4 +218,58 @@ def parse_samsung_csv(file_obj, filename: str = "") -> list[dict]:
                 "unit": unit,
             }
         )
+
+    # Sleep stage breakdown: parse REM%, deep%, light%, awake% if available
+    if metric_type == "sleep_hours":
+        rows.extend(_parse_sleep_stages(df, date_col))
+
+    # Exercise HR: parse continuous HR data from exercise files
+    if metric_type == "exercise_hr":
+        rows.extend(_parse_exercise_hr(df, date_col, value_col))
+
     return rows
+
+
+def _parse_sleep_stages(df: pd.DataFrame, date_col: str) -> list[dict]:
+    """Extract sleep stage percentages from a Samsung sleep CSV."""
+    stage_rows = []
+    for col_fragment, metric_type in SLEEP_STAGE_MAP.items():
+        # Prefer columns with "%" in the name, fall back to any column containing the fragment
+        stage_col = next(
+            (c for c in df.columns if col_fragment in c and "%" in c),
+            next((c for c in df.columns if col_fragment in c and not c.startswith("_")), None),
+        )
+        if stage_col is None:
+            continue
+        df[f"_stage_{col_fragment}"] = pd.to_numeric(df[stage_col], errors="coerce")
+        daily = (
+            df.dropna(subset=["_date", f"_stage_{col_fragment}"])
+            .groupby("_date")[f"_stage_{col_fragment}"]
+            .mean()
+            .reset_index()
+        )
+        daily.columns = ["date", "value"]
+        for _, row in daily.iterrows():
+            if pd.isna(row["value"]):
+                continue
+            stage_rows.append(
+                {
+                    "date": row["date"],
+                    "source": "samsung",
+                    "metric_type": metric_type,
+                    "value": round(float(row["value"]), 1),
+                    "unit": "%",
+                }
+            )
+    return stage_rows
+
+
+def _parse_exercise_hr(df: pd.DataFrame, date_col: str, value_col: str) -> list[dict]:
+    """Extract per-session exercise HR stats (avg, max) from Samsung exercise CSV."""
+    hr_rows = []
+    df["_hr"] = pd.to_numeric(df[value_col], errors="coerce")
+    grouped = df.dropna(subset=["_date", "_hr"]).groupby("_date")["_hr"]
+    for date_val, group in grouped:
+        hr_rows.append({"date": date_val, "source": "samsung", "metric_type": "exercise_hr_avg", "value": round(float(group.mean()), 1), "unit": "bpm"})
+        hr_rows.append({"date": date_val, "source": "samsung", "metric_type": "exercise_hr_max", "value": round(float(group.max()), 1), "unit": "bpm"})
+    return hr_rows

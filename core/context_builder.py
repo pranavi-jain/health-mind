@@ -7,7 +7,7 @@ import json
 from datetime import datetime, timedelta
 from collections import defaultdict
 
-from core.database import get_workouts, get_metrics, get_profile
+from core.database import get_workouts, get_metrics, get_profile, get_latest_biomarkers
 
 
 def _week_label(date_str: str) -> str:
@@ -113,6 +113,48 @@ def _build_trends(days: int) -> dict:
     return trends
 
 
+def _build_biomarker_summary() -> dict:
+    """
+    Return latest biomarkers with age-in-days and a flagged list of out-of-range values.
+    """
+    rows = get_latest_biomarkers()
+    if not rows:
+        return {}
+
+    today = datetime.today()
+    markers = []
+    flagged = []
+    for r in rows:
+        test_date = r["test_date"]
+        age_days = (today - datetime.strptime(test_date, "%Y-%m-%d")).days
+        entry = {
+            "marker": r["marker_name"],
+            "value": r["value"],
+            "unit": r["unit"],
+            "test_date": test_date,
+            "age_days": age_days,
+        }
+        if r.get("reference_low") is not None:
+            entry["ref_low"] = r["reference_low"]
+        if r.get("reference_high") is not None:
+            entry["ref_high"] = r["reference_high"]
+        if r.get("notes"):
+            entry["notes"] = r["notes"]
+
+        # Flag out-of-range
+        val = r["value"]
+        if val is not None:
+            low = r.get("reference_low")
+            high = r.get("reference_high")
+            if (low is not None and val < low) or (high is not None and val > high):
+                direction = "low" if (low is not None and val < low) else "high"
+                flagged.append({"marker": r["marker_name"], "value": val, "direction": direction})
+
+        markers.append(entry)
+
+    return {"markers": markers, "flagged": flagged}
+
+
 def build_context(days: int = 14) -> dict:
     """
     Build a structured context dict for Claude injection.
@@ -142,6 +184,7 @@ def build_context(days: int = 14) -> dict:
         "workouts": _build_workout_summary(days),
         "metrics": _build_metrics_summary(days),
         "trends": _build_trends(days),
+        "biomarkers": _build_biomarker_summary(),
         "profile": profile_summary,
     }
 

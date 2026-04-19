@@ -117,7 +117,7 @@ st.divider()
 st.subheader("📱 Samsung Health Export")
 st.caption(
     "Samsung Health exports one CSV per data type. Upload multiple files at once. "
-    "Supported: heart_rate, sleep, step_count, stress, calories, spo2."
+    "Supported: heart_rate, sleep (with stage breakdown), step_count, stress, calories, spo2, exercise."
 )
 
 samsung_files = st.file_uploader(

@@ -9,7 +9,7 @@ import os
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from core.database import get_profile, save_profile
+from core.database import get_profile, save_profile, insert_biomarkers, get_latest_biomarkers
 
 st.set_page_config(page_title="Profile — HealthMind", page_icon="👤", layout="centered")
 
@@ -99,3 +99,74 @@ if profile:
         st.caption(f"**Goals:** {profile['goals']}")
     if profile.get("preferences"):
         st.caption(f"**Notes:** {profile['preferences']}")
+
+# ---------------------------------------------------------------------------
+# Biomarker Entry
+# ---------------------------------------------------------------------------
+
+st.divider()
+st.subheader("🩸 Bloodwork / Biomarkers")
+st.caption("Enter values from your latest blood test report. Leave value blank for markers you don't have.")
+
+COMMON_MARKERS = [
+    {"marker_name": "Vitamin D", "unit": "ng/mL", "reference_low": 30.0, "reference_high": 100.0},
+    {"marker_name": "Ferritin", "unit": "ng/mL", "reference_low": 30.0, "reference_high": 400.0},
+    {"marker_name": "Vitamin B12", "unit": "pg/mL", "reference_low": 200.0, "reference_high": 900.0},
+    {"marker_name": "CRP", "unit": "mg/L", "reference_low": 0.0, "reference_high": 3.0},
+    {"marker_name": "HbA1c", "unit": "%", "reference_low": 4.0, "reference_high": 5.7},
+    {"marker_name": "Testosterone", "unit": "ng/dL", "reference_low": 300.0, "reference_high": 1000.0},
+    {"marker_name": "TSH", "unit": "mIU/L", "reference_low": 0.4, "reference_high": 4.0},
+    {"marker_name": "Glucose (fasting)", "unit": "mg/dL", "reference_low": 70.0, "reference_high": 100.0},
+]
+
+# Load existing biomarkers
+try:
+    existing = {r["marker_name"]: r for r in get_latest_biomarkers()}
+except Exception:
+    existing = {}
+
+with st.form("biomarker_form"):
+    test_date = st.date_input("Test date")
+
+    st.markdown("| Marker | Value | Unit | Ref Range | Notes |")
+    st.markdown("|--------|-------|------|-----------|-------|")
+
+    marker_inputs = {}
+    for m in COMMON_MARKERS:
+        name = m["marker_name"]
+        cols = st.columns([2, 1.5, 1, 1.5, 2])
+        cols[0].markdown(f"**{name}**")
+        existing_val = existing.get(name, {}).get("value")
+        val = cols[1].number_input(
+            f"{name} value", min_value=0.0, value=float(existing_val) if existing_val is not None else 0.0,
+            step=0.1, key=f"bio_{name}", label_visibility="collapsed",
+        )
+        cols[2].markdown(f"`{m['unit']}`")
+        cols[3].markdown(f"{m['reference_low']}–{m['reference_high']}")
+        notes = cols[4].text_input(
+            f"{name} notes", value=existing.get(name, {}).get("notes") or "",
+            key=f"bio_notes_{name}", label_visibility="collapsed",
+            placeholder="notes",
+        )
+        marker_inputs[name] = {"val": val, "notes": notes, **m}
+
+    bio_submitted = st.form_submit_button("💾 Save Biomarkers", use_container_width=True)
+
+if bio_submitted:
+    rows = []
+    for name, data in marker_inputs.items():
+        if data["val"] > 0:
+            rows.append({
+                "test_date": test_date.strftime("%Y-%m-%d"),
+                "marker_name": name,
+                "value": data["val"],
+                "unit": data["unit"],
+                "reference_low": data["reference_low"],
+                "reference_high": data["reference_high"],
+                "notes": data["notes"].strip() or None,
+            })
+    if rows:
+        count = insert_biomarkers(rows)
+        st.success(f"Saved {count} biomarker(s)!")
+    else:
+        st.warning("No values entered. Fill in at least one marker value > 0.")

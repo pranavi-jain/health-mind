@@ -46,4 +46,17 @@ CREATE TABLE IF NOT EXISTS chat_history (
 CREATE INDEX IF NOT EXISTS idx_workouts_date ON workouts(date);
 CREATE INDEX IF NOT EXISTS idx_metrics_date ON health_metrics(date);
 CREATE INDEX IF NOT EXISTS idx_metrics_type ON health_metrics(metric_type);
+CREATE TABLE IF NOT EXISTS biomarkers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    test_date TEXT NOT NULL,
+    marker_name TEXT NOT NULL,
+    value REAL,
+    unit TEXT,
+    reference_low REAL,
+    reference_high REAL,
+    notes TEXT,
+    UNIQUE(test_date, marker_name)
+);
+
+CREATE INDEX IF NOT EXISTS idx_biomarkers_date ON biomarkers(test_date);
 CREATE INDEX IF NOT EXISTS idx_chat_created ON chat_history(created_at);

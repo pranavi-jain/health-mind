@@ -170,6 +170,58 @@ def save_message(role: str, content: str) -> None:
         conn.execute(sql, (role, content))
 
 
+# ---------------------------------------------------------------------------
+# Biomarkers
+# ---------------------------------------------------------------------------
+
+def insert_biomarkers(rows: list[dict]) -> int:
+    """Bulk-insert biomarker rows, replacing on (test_date, marker_name) conflict."""
+    if not rows:
+        return 0
+    sql = """
+        INSERT OR REPLACE INTO biomarkers
+            (test_date, marker_name, value, unit, reference_low, reference_high, notes)
+        VALUES
+            (:test_date, :marker_name, :value, :unit, :reference_low, :reference_high, :notes)
+    """
+    with get_connection() as conn:
+        cursor = conn.executemany(sql, rows)
+        return cursor.rowcount
+
+
+def get_biomarkers(days: int | None = None) -> list[dict]:
+    """Return biomarker rows, optionally filtered to the last *days* days."""
+    if days is not None:
+        sql = """
+            SELECT * FROM biomarkers
+            WHERE test_date >= date('now', ?)
+            ORDER BY test_date DESC, marker_name
+        """
+        params: list = [f"-{days} days"]
+    else:
+        sql = "SELECT * FROM biomarkers ORDER BY test_date DESC, marker_name"
+        params = []
+    with get_connection() as conn:
+        rows = conn.execute(sql, params).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_latest_biomarkers() -> list[dict]:
+    """Return the most recent result for each marker_name."""
+    sql = """
+        SELECT b.* FROM biomarkers b
+        INNER JOIN (
+            SELECT marker_name, MAX(test_date) as max_date
+            FROM biomarkers
+            GROUP BY marker_name
+        ) latest ON b.marker_name = latest.marker_name AND b.test_date = latest.max_date
+        ORDER BY b.marker_name
+    """
+    with get_connection() as conn:
+        rows = conn.execute(sql).fetchall()
+    return [dict(r) for r in rows]
+
+
 def get_recent_messages(limit: int = 20) -> list[dict]:
     """Return the *limit* most recent chat messages, oldest first."""
     sql = """
