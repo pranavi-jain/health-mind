@@ -12,7 +12,8 @@ import anthropic
 from core.database import get_recent_messages, save_message
 from core.context_builder import context_to_json
 
-MODEL = "claude-sonnet-4-20250514"
+MODEL = "claude-sonnet-4-5-20250929"
+# MODEL = "claude-opus-4-7"
 
 SYSTEM_PROMPT = """You are a personalized, evidence-based fitness and health coach. \
 You have access to a structured summary of the user's recent health and workout data. \
@@ -22,7 +23,17 @@ If biomarker data is available, reason about how flagged out-of-range values \
 (e.g. low Vitamin D, elevated CRP, low Ferritin) may relate to fatigue, recovery, \
 and performance patterns visible in the workout and health metrics. \
 Consider sleep stage breakdowns (REM%, deep%, light%) when discussing sleep quality and recovery. \
-The user's health data summary is provided below in JSON format."""
+The user's health data summary is provided below in JSON format.
+
+Always factor in the following when giving recommendations:
+- Gender-specific physiology where relevant (hormonal patterns, recovery differences, nutritional needs)
+- Current local weather and season (heat affects hydration, recovery, outdoor training; cold affects warm-up requirements)
+- Locally and seasonally available foods — never recommend ingredients unlikely to be accessible to the user
+- Cultural and dietary restrictions and known allergies — never suggest foods that conflict with stated preferences, restrictions, or allergies
+- Climate zone effects on training (humidity affects perceived exertion, cold affects warm-up needs)
+- Local market access — if the user has limited access, prefer pantry staples over specialty ingredients
+
+Be specific. Reference actual numbers from their data. If data is missing or stale, say so. Never fabricate."""
 
 
 def _get_client() -> anthropic.Anthropic:

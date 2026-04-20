@@ -28,10 +28,16 @@ CREATE TABLE IF NOT EXISTS user_profile (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT,
     age INTEGER,
+    gender TEXT,
     weight_kg REAL,
     height_cm REAL,
+    city TEXT,
+    country TEXT,
     goals TEXT,
     preferences TEXT,
+    known_allergies TEXT,
+    local_market_access TEXT,
+    climate_zone TEXT,
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -54,7 +60,9 @@ CREATE TABLE IF NOT EXISTS biomarkers (
     unit TEXT,
     reference_low REAL,
     reference_high REAL,
-    notes TEXT,
+    status TEXT,
+    source_file TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(test_date, marker_name)
 );
 

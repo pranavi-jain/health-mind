@@ -49,10 +49,10 @@ def render_sidebar() -> None:
             pass
 
         st.subheader("Navigation")
-        st.page_link("pages/1_Chat.py", label="💬 AI Trainer Chat", icon="💬")
-        st.page_link("pages/2_Upload.py", label="📤 Import Data", icon="📤")
-        st.page_link("pages/3_Dashboard.py", label="📊 Dashboard", icon="📊")
-        st.page_link("pages/4_Profile.py", label="👤 Profile", icon="👤")
+        st.page_link("pages/1_Chat.py", label="AI Trainer Chat", icon="💬")
+        st.page_link("pages/2_Upload.py", label="Import Data", icon="📤")
+        st.page_link("pages/3_Dashboard.py", label="Dashboard", icon="📊")
+        st.page_link("pages/4_Profile.py", label="Profile", icon="👤")
 
         st.divider()
         st.subheader("Data Freshness")

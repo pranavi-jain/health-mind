@@ -11,7 +11,8 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from core.normalizer import parse_hevy_csv, parse_samsung_csv
-from core.database import insert_workouts, insert_metrics, get_workouts, get_metrics
+from core.bloodwork_parser import parse_bloodwork_pdf
+from core.database import insert_workouts, insert_metrics, insert_biomarkers, get_workouts, get_metrics
 
 st.set_page_config(page_title="Import Data — HealthMind", page_icon="📤", layout="wide")
 
@@ -152,6 +153,66 @@ if samsung_files:
                 st.success(f"Imported **{inserted}** new metric entries (duplicates skipped).")
             except Exception as exc:
                 st.error(f"Database error: {exc}")
+
+st.divider()
+
+# ---------------------------------------------------------------------------
+# Bloodwork PDF upload section
+# ---------------------------------------------------------------------------
+
+st.subheader("🩸 Bloodwork PDF")
+st.caption(
+    "Upload your lab report PDF. Claude will extract all markers, values, and reference ranges. "
+    "Requires poppler installed on your system (pdf2image dependency)."
+)
+
+bloodwork_file = st.file_uploader(
+    "Upload bloodwork PDF", type=["pdf"], key="bloodwork_uploader"
+)
+
+if bloodwork_file:
+    pdf_bytes = bloodwork_file.read()
+
+    with st.spinner("Extracting markers from PDF (this may take 30–60s)…"):
+        try:
+            rows = parse_bloodwork_pdf(pdf_bytes, filename=bloodwork_file.name)
+        except Exception as exc:
+            st.error(f"Failed to parse PDF: {exc}")
+            rows = []
+
+    if rows:
+        # Pre-compute status for preview
+        def _row_status(r):
+            v, lo, hi = r.get("value"), r.get("reference_low"), r.get("reference_high")
+            if v is None:
+                return "normal"
+            if lo is not None and v < lo:
+                return "below_range"
+            if hi is not None and v > hi:
+                return "above_range"
+            return "normal"
+
+        preview_rows = [{**r, "status": _row_status(r)} for r in rows]
+        flagged_count = sum(1 for r in preview_rows if r["status"] != "normal")
+
+        st.success(f"Extracted **{len(rows)}** markers from the PDF.")
+        if flagged_count:
+            st.warning(f"⚠️ **{flagged_count}** marker(s) outside reference range.")
+
+        preview_df = pd.DataFrame(preview_rows)
+        # Show a clean ordering of columns
+        preferred = ["marker_name", "value", "unit", "reference_low", "reference_high", "status", "test_date"]
+        cols = [c for c in preferred if c in preview_df.columns]
+        st.dataframe(preview_df[cols], use_container_width=True, hide_index=True)
+
+        if st.button("✅ Confirm & Import Biomarkers", key="bloodwork_confirm"):
+            try:
+                inserted = insert_biomarkers(rows)
+                st.success(f"Imported **{inserted}** markers. **{flagged_count}** flagged as out-of-range.")
+            except Exception as exc:
+                st.error(f"Database error: {exc}")
+    else:
+        st.warning("No markers extracted. The PDF may be unreadable or not a bloodwork report.")
 
 st.divider()
 _show_import_history()
